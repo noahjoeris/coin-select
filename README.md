@@ -40,8 +40,6 @@ let candidates = vec![
         // wether it's a segwit input. Needed so we know whether to include the
         // segwit header in total weight calculations.
         is_segwit: true,
-        // indices into the shared ancestor slice (empty = confirmed or no ancestors)
-        ancestors: vec![],
     },
     Candidate {
         // A candidate can represent multiple inputs in the case where you
@@ -50,7 +48,6 @@ let candidates = vec![
         weight: 2*TR_KEYSPEND_TXIN_WEIGHT,
         value: 3_000_000,
         is_segwit: true,
-        ancestors: vec![],
     }
 ];
 
@@ -110,21 +107,18 @@ let candidates = [
         value: 400_000,
         weight: TR_KEYSPEND_TXIN_WEIGHT,
         is_segwit: true,
-        ancestors: vec![],
     },
     Candidate {
         input_count: 1,
         value: 200_000,
         weight: TR_KEYSPEND_TXIN_WEIGHT,
         is_segwit: true,
-        ancestors: vec![],
     },
     Candidate {
         input_count: 1,
         value: 11_000,
         weight: TR_KEYSPEND_TXIN_WEIGHT,
         is_segwit: true,
-        ancestors: vec![],
     }
 ];
 let drain_weights = bdk_coin_select::DrainWeights::default();
@@ -186,4 +180,3 @@ println!("We are including a change output of {} value (0 means not change)", ch
 # Minimum Supported Rust Version (MSRV)
 
 This library is compiles on rust v1.54 and above
-

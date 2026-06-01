@@ -8,12 +8,15 @@ use alloc::{borrow::Cow, collections::BTreeSet, vec::Vec};
 ///
 /// When spending unconfirmed UTXOs, miners evaluate the transaction as a package with its
 /// unconfirmed ancestors. If ancestors paid below the target feerate, the child must overpay.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct UnconfirmedAncestor {
     /// The weight of the ancestor transaction in weight units.
     pub weight: u64,
     /// The fee already paid by the ancestor transaction in satoshis.
     pub fee_paid: u64,
+    /// Candidate indices whose selection includes this ancestor in the CPFP package.
+    /// Indices use the candidate slice passed to [`CoinSelector::new`].
+    pub dependent_candidates: Vec<usize>,
 }
 
 /// [`CoinSelector`] selects/deselects coins from a set of canididate coins.
@@ -26,6 +29,8 @@ pub struct UnconfirmedAncestor {
 #[derive(Debug, Clone)]
 pub struct CoinSelector<'a> {
     candidates: &'a [Candidate],
+    /// CPFP lookup table (via [`CoinSelector::with_ancestors`]). Each ancestor tracks the
+    /// candidates that depend on it.
     ancestors: &'a [UnconfirmedAncestor],
     selected: Cow<'a, BTreeSet<usize>>,
     banned: Cow<'a, BTreeSet<usize>>,
@@ -56,8 +61,18 @@ impl<'a> CoinSelector<'a> {
 
     /// Set the shared ancestor data for CPFP bump fee calculations.
     ///
-    /// Each [`Candidate`]'s `ancestors` field contains indices into this slice.
+    /// Each [`UnconfirmedAncestor`] contains the indices of candidates that depend on it.
     pub fn with_ancestors(mut self, ancestors: &'a [UnconfirmedAncestor]) -> Self {
+        for ancestor in ancestors {
+            for &candidate_index in &ancestor.dependent_candidates {
+                assert!(
+                    candidate_index < self.candidates.len(),
+                    "ancestor dependent candidate index {} out of bounds for {} candidates",
+                    candidate_index,
+                    self.candidates.len()
+                );
+            }
+        }
         self.ancestors = ancestors;
         self
     }
@@ -196,8 +211,8 @@ impl<'a> CoinSelector<'a> {
 
     /// Compute the package-level ancestor bump fee for the current selection at the given feerate.
     ///
-    /// This collects unique ancestor indices across all selected candidates, sums their weights
-    /// and fees, then computes `max(0, implied_fee(total_weight, feerate) - total_fees)`.
+    /// This includes ancestors with at least one selected dependent candidate, sums their weights
+    /// and fees once, then computes `max(0, implied_fee(total_weight, feerate) - total_fees)`.
     ///
     /// High-feerate ancestors subsidize low-feerate ones within the package (matching Bitcoin
     /// Core's package relay approach).
@@ -205,20 +220,17 @@ impl<'a> CoinSelector<'a> {
         if self.ancestors.is_empty() {
             return 0;
         }
-        let mut indices: Vec<usize> = self
-            .selected
-            .iter()
-            .flat_map(|&i| self.candidates[i].ancestors.iter().copied())
-            .collect();
-        indices.sort_unstable();
-        indices.dedup();
-
         let mut total_weight = 0u64;
         let mut total_fee_paid = 0u64;
-        for anc_index in indices {
-            let anc = &self.ancestors[anc_index];
-            total_weight += anc.weight;
-            total_fee_paid += anc.fee_paid;
+        for ancestor in self.ancestors {
+            if ancestor
+                .dependent_candidates
+                .iter()
+                .any(|candidate_index| self.selected.contains(candidate_index))
+            {
+                total_weight += ancestor.weight;
+                total_fee_paid += ancestor.fee_paid;
+            }
         }
         let implied = feerate.implied_fee(total_weight);
         implied.saturating_sub(total_fee_paid)
@@ -744,7 +756,7 @@ impl std::error::Error for NoBnbSolution {}
 /// A `Candidate` represents an input candidate for [`CoinSelector`].
 ///
 /// This can either be a single UTXO, or a group of UTXOs that should be spent together.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 pub struct Candidate {
     /// Total value of the UTXO(s) that this [`Candidate`] represents.
     pub value: u64,
@@ -756,12 +768,6 @@ pub struct Candidate {
     pub input_count: usize,
     /// Whether this [`Candidate`] contains at least one segwit spend.
     pub is_segwit: bool,
-    /// Indices into the shared [`UnconfirmedAncestor`] slice (passed to
-    /// [`CoinSelector::with_ancestors`]) that this candidate depends on.
-    ///
-    /// When multiple candidates share ancestors, those ancestors are automatically deduplicated
-    /// during bump fee computation.
-    pub ancestors: Vec<usize>,
 }
 
 impl Candidate {
@@ -782,7 +788,6 @@ impl Candidate {
             weight,
             input_count: 1,
             is_segwit,
-            ancestors: Vec::new(),
         }
     }
 

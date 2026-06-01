@@ -21,7 +21,6 @@ fn zero_ancestors_backward_compatible() {
         value: 200_000,
         weight: TR_KEYSPEND_TXIN_WEIGHT,
         is_segwit: true,
-        ancestors: vec![],
     }];
 
     let mut cs = CoinSelector::new(&candidates);
@@ -46,6 +45,7 @@ fn single_ancestor_reduces_excess() {
     let ancestors = [UnconfirmedAncestor {
         weight: 400,
         fee_paid: 10,
+        dependent_candidates: vec![0],
     }];
 
     let candidates = [Candidate {
@@ -53,7 +53,6 @@ fn single_ancestor_reduces_excess() {
         value: 200_000,
         weight: TR_KEYSPEND_TXIN_WEIGHT,
         is_segwit: true,
-        ancestors: vec![0],
     }];
 
     let feerate = FeeRate::from_sat_per_vb(10.0);
@@ -91,6 +90,7 @@ fn shared_ancestors_are_deduplicated() {
     let ancestors = [UnconfirmedAncestor {
         weight: 400,
         fee_paid: 10,
+        dependent_candidates: vec![0, 1],
     }];
 
     let candidates = [
@@ -99,14 +99,12 @@ fn shared_ancestors_are_deduplicated() {
             value: 100_000,
             weight: TR_KEYSPEND_TXIN_WEIGHT,
             is_segwit: true,
-            ancestors: vec![0], // points to ancestor 0
         },
         Candidate {
             input_count: 1,
             value: 100_000,
             weight: TR_KEYSPEND_TXIN_WEIGHT,
             is_segwit: true,
-            ancestors: vec![0], // also points to ancestor 0
         },
     ];
 
@@ -139,10 +137,12 @@ fn high_feerate_ancestor_subsidizes_low_feerate() {
         UnconfirmedAncestor {
             weight: 400,
             fee_paid: 10, // very low fee
+            dependent_candidates: vec![0],
         },
         UnconfirmedAncestor {
             weight: 400,
             fee_paid: 10_000, // very high fee
+            dependent_candidates: vec![0],
         },
     ];
 
@@ -151,7 +151,6 @@ fn high_feerate_ancestor_subsidizes_low_feerate() {
         value: 200_000,
         weight: TR_KEYSPEND_TXIN_WEIGHT,
         is_segwit: true,
-        ancestors: vec![0, 1], // depends on both ancestors
     }];
 
     let feerate = FeeRate::from_sat_per_vb(10.0);
@@ -175,6 +174,7 @@ fn ancestor_package_above_target_contributes_zero_bump() {
     let ancestors = [UnconfirmedAncestor {
         weight: 400,
         fee_paid: 10_000, // way above any reasonable feerate
+        dependent_candidates: vec![0],
     }];
 
     let candidates = [Candidate {
@@ -182,7 +182,6 @@ fn ancestor_package_above_target_contributes_zero_bump() {
         value: 200_000,
         weight: TR_KEYSPEND_TXIN_WEIGHT,
         is_segwit: true,
-        ancestors: vec![0],
     }];
 
     let feerate = FeeRate::from_sat_per_vb(10.0);
@@ -202,6 +201,7 @@ fn different_feerates_produce_different_bump_fees() {
     let ancestors = [UnconfirmedAncestor {
         weight: 400,
         fee_paid: 100, // 1 sat/vb
+        dependent_candidates: vec![0],
     }];
 
     let candidates = [Candidate {
@@ -209,7 +209,6 @@ fn different_feerates_produce_different_bump_fees() {
         value: 200_000,
         weight: TR_KEYSPEND_TXIN_WEIGHT,
         is_segwit: true,
-        ancestors: vec![0],
     }];
 
     let mut cs = CoinSelector::new(&candidates).with_ancestors(&ancestors);
@@ -231,6 +230,7 @@ fn effective_value_includes_ancestor_bump() {
     let ancestors = [UnconfirmedAncestor {
         weight: 400,
         fee_paid: 10,
+        dependent_candidates: vec![0],
     }];
 
     let candidates = [Candidate {
@@ -238,7 +238,6 @@ fn effective_value_includes_ancestor_bump() {
         value: 200_000,
         weight: TR_KEYSPEND_TXIN_WEIGHT,
         is_segwit: true,
-        ancestors: vec![0],
     }];
 
     let feerate = FeeRate::from_sat_per_vb(10.0);
